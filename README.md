@@ -3,6 +3,18 @@
 Programa que pega a capa do álbum que está tocando no Spotify e manda direto
 para a tela do **Womier / XVX SK80**, sem precisar do driver oficial.
 
+## Prévia
+
+A tela é 160×96. O texto é abreviado com `…` quando não cabe:
+
+**Layout padrão** — capa quadrada:
+
+![Layout padrão com a capa do álbum](docs/layout-capa.png)
+
+**Modo CD** — a capa gira dentro de um disco com furinho central:
+
+![Layout do modo CD](docs/layout-cd.png)
+
 ## Estrutura
 
 ```
@@ -19,6 +31,7 @@ para a tela do **Womier / XVX SK80**, sem precisar do driver oficial.
 │   ├── layout.py          # monta o frame 160x96 (capa, álbum, música, tempo)
 │   ├── cd_anim.py         # animação do "modo CD" (capa girando)
 │   └── image_util.py      # conversão para RGB565
+├── docs/                  # imagens de exemplo dos dois layouts
 ├── examples/              # testes que enviam imagens sem precisar do Spotify
 └── releases/              # WomierSpotifyLCD.exe (executável portátil)
 ```
