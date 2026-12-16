@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller / build
+.build/
+build/
+dist/
+*.spec
+
+# Credenciais e estado local (NUNCA versionar)
+config.json
+token.json
+last_track.txt
+
+# Logs
+*.log
+
+# Arquivos gerados pelos exemplos
+examples/*.png
+examples/*.gif
