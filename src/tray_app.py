@@ -269,9 +269,16 @@ def show_settings(icon, item):
                             variable=debounce).pack(anchor="w")
             debounce_opts = ttk.Frame(music, padding=(22, 6, 0, 0))
             ttk.Label(debounce_opts, text="Segundos de espera").pack(anchor="w")
-            secs = ttk.Scale(debounce_opts, from_=1, to=15, length=420)
-            secs.set(get_int_setting("debounce_secs", 3))
-            secs.pack(anchor="w")
+            secs_row = ttk.Frame(debounce_opts)
+            secs_row.pack(fill="x", pady=(2, 0))
+            secs_var = tk.IntVar(value=get_int_setting("debounce_secs", 3))
+            secs_label = ttk.Label(secs_row, text=f"{secs_var.get()} s", width=5)
+            secs = ttk.Scale(secs_row, from_=1, to=15, variable=secs_var,
+                             length=380,
+                             command=lambda _: secs_label.config(
+                                 text=f"{secs_var.get()} s"))
+            secs.pack(side="left")
+            secs_label.pack(side="left", padx=(10, 0))
 
             def sync_debounce():
                 debounce_opts.pack(fill="x") if debounce.get() else debounce_opts.pack_forget()
@@ -322,7 +329,7 @@ def show_settings(icon, item):
                 old = spotify.reg_get("client_id")
                 spotify.save_config(e_id.get(), e_sec.get())
                 spotify.reg_set("debounce", "1" if debounce.get() else "0")
-                spotify.reg_set("debounce_secs", str(round(secs.get())))
+                spotify.reg_set("debounce_secs", str(secs_var.get()))
                 spotify.reg_set("cd_mode", "1" if cd_on.get() else "0")
                 n = max(4, (int(float(frames.get())) // 4) * 4)
                 spotify.reg_set("cd_frames", str(n))
