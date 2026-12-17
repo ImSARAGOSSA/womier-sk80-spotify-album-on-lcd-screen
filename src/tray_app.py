@@ -1,4 +1,4 @@
-"""Womier Spotify LCD — roda em segundo plano com icone na bandeja."""
+"""Spomierfy — roda em segundo plano com icone na bandeja."""
 import ctypes
 import io
 import sys
@@ -16,12 +16,18 @@ from PIL import Image, ImageDraw, ImageFont
 import main
 import spotify
 
+APP_NAME = "Spomierfy"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_NAME = "WomierSpotifyLCD"
+RUN_NAME = APP_NAME
 POLL = 1
 APP_DIR = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
-           else Path(__file__).resolve().parent)
+           else Path(__file__).resolve().parent.parent)
 LOG = APP_DIR / "app.log"
+if getattr(sys, "frozen", False):
+    ASSETS = Path(getattr(sys, "_MEIPASS", APP_DIR)) / "assets"
+else:
+    ASSETS = APP_DIR / "assets"
+LOGO = ASSETS / "spomierfy.png"
 
 stop_event = threading.Event()
 tray_icon = None
@@ -42,9 +48,9 @@ def get_int_setting(name, default):
 def cd_options():
     return dict(
         cd_mode=get_bool_setting("cd_mode", False),
-        cd_frames=get_int_setting("cd_frames", 4),
-        cd_delay=get_int_setting("cd_delay", 300),
+        cd_frames=get_int_setting("cd_frames", 8),
         cd_repeat=get_int_setting("cd_repeat", 1),
+        cd_reverse=spotify.reg_get("cd_direction", "horario") == "anti",
     )
 
 
@@ -104,11 +110,19 @@ def log(*args):
 
 
 def icon_image():
-    im = Image.new("RGBA", (64, 64), (18, 42, 92, 255))
+    """Usa a logo Spomierfy (quadrada) como icone da bandeja."""
+    if LOGO.exists():
+        im = Image.open(LOGO).convert("RGBA")
+        w, h = im.size
+        side = min(w, h)
+        im = im.crop(((w - side) // 2, (h - side) // 2,
+                      (w + side) // 2, (h + side) // 2))
+        return im.resize((64, 64), Image.LANCZOS)
+    im = Image.new("RGBA", (64, 64), (47, 142, 194, 255))
     d = ImageDraw.Draw(im)
-    f = ImageFont.truetype(str(Path(r"C:\Windows\Fonts\arialbd.ttf")), 40)
-    d.text((9, 6), "W", font=f, fill=(255, 255, 255, 255))
-    d.rectangle((0, 56, 63, 63), fill=(20, 190, 220, 255))
+    d.text((18, 20), "S", font=ImageFont.truetype(
+        str(Path(r"C:\Windows\Fonts\arialbd.ttf")), 32),
+        fill=(255, 255, 255, 255))
     return im
 
 
@@ -126,26 +140,33 @@ def set_cover_icon(cover_bytes):
 
 
 def show_splash():
-    """Logozinha animada por ~1,6s antes de ir pra bandeja."""
+    """Mostra a logo em uma janelinha animada antes de ir pra bandeja."""
     try:
         import tkinter as tk
 
         root = tk.Tk()
         root.overrideredirect(True)
-        root.geometry("280x110+" + str(int(root.winfo_screenwidth() / 2 - 140)) +
-                      "+" + str(int(root.winfo_screenheight() / 2 - 55)))
-        tk.Label(root, text="Womier", font=("Arial", 20, "bold"),
-                 fg="#ffffff", bg="#122a5c").pack(fill="both", expand=True)
-        tk.Label(root, text="Spotify Album Cover", font=("Arial", 10),
-                 fg="#14bee0", bg="#122a5c").pack(fill="x")
-        bar = tk.Canvas(root, width=260, height=6, bg="#0a1830", highlightthickness=0)
-        bar.pack(pady=8)
-        rect = bar.create_rectangle(0, 0, 10, 6, fill="#14bee0")
+        w, h = 300, 250
+        root.geometry(f"{w}x{h}+{int(root.winfo_screenwidth() / 2 - w / 2)}"
+                      f"+{int(root.winfo_screenheight() / 2 - h / 2)}")
+        root.configure(bg="#2f8ec2")
+        if LOGO.exists():
+            from PIL import ImageTk
+            img = Image.open(LOGO).convert("RGB").resize((224, 224), Image.LANCZOS)
+            root._logo = ImageTk.PhotoImage(img)
+            tk.Label(root, image=root._logo, bg="#2f8ec2").pack(pady=(6, 0))
+        else:
+            tk.Label(root, text=APP_NAME, font=("Arial", 22, "bold"),
+                     fg="white", bg="#2f8ec2").pack(expand=True)
+        bar = tk.Canvas(root, width=260, height=5, bg="#1b5c82",
+                        highlightthickness=0)
+        bar.pack(pady=6)
+        rect = bar.create_rectangle(0, 0, 8, 5, fill="white")
         state = {"n": 0}
 
         def step():
             state["n"] += 1
-            bar.coords(rect, 0, 0, int(260 * state["n"] / 16), 6)
+            bar.coords(rect, 0, 0, int(260 * state["n"] / 16), 5)
             if state["n"] >= 16:
                 root.destroy()
             else:
@@ -194,73 +215,121 @@ def update_now(icon, item):
 
 
 def show_settings(icon, item):
-    """Janela de configuracoes (credenciais, espera e logs)."""
+    """Janela de configuracoes com campos que aparecem conforme as opcoes."""
     def build():
         try:
             import tkinter as tk
-            from tkinter import messagebox
+            from tkinter import ttk, messagebox
 
             root = tk.Tk()
-            root.title("Configuracoes - Womier Spotify LCD")
-            root.geometry("540x620")
+            root.title(f"{APP_NAME} - Configuracoes")
+            root.geometry("560x780")
+            root.resizable(False, True)
+            root.minsize(560, 500)
+            root.configure(bg="#f2f4f7")
 
-            tk.Label(root, text="Spotify", font=("Arial", 10, "bold")).pack(
-                anchor="w", padx=12, pady=(12, 2))
-            tk.Label(root, text="Client ID:").pack(anchor="w", padx=12)
-            e_id = tk.Entry(root, width=64)
-            e_id.pack(fill="x", padx=12)
+            style = ttk.Style()
+            try:
+                style.theme_use("vista")
+            except Exception:
+                pass
+            style.configure("Title.TLabel", font=("Segoe UI", 14, "bold"),
+                            foreground="#1f6f9c")
+            style.configure("Head.TLabelframe.Label", font=("Segoe UI", 9, "bold"),
+                            foreground="#1f6f9c")
+
+            header = ttk.Frame(root, padding=(14, 10))
+            header.pack(fill="x")
+            ttk.Label(header, text=APP_NAME, style="Title.TLabel").pack(side="left")
+            if LOGO.exists():
+                from PIL import ImageTk
+                img = Image.open(LOGO).convert("RGB").resize((42, 42), Image.LANCZOS)
+                header._logo = ImageTk.PhotoImage(img)
+                ttk.Label(header, image=header._logo).pack(side="right")
+
+            # --- Spotify ---
+            spf = ttk.LabelFrame(root, text=" Spotify ", padding=12)
+            spf.pack(fill="x", padx=14, pady=(4, 8))
+            ttk.Label(spf, text="Client ID").pack(anchor="w")
+            e_id = ttk.Entry(spf, width=58)
+            e_id.pack(fill="x", pady=(2, 8))
             e_id.insert(0, spotify.reg_get("client_id", ""))
-            tk.Label(root, text="Client Secret:").pack(anchor="w", padx=12, pady=(8, 2))
-            e_sec = tk.Entry(root, width=64, show="*")
-            e_sec.pack(fill="x", padx=12)
+            ttk.Label(spf, text="Client Secret").pack(anchor="w")
+            e_sec = ttk.Entry(spf, width=58, show="*")
+            e_sec.pack(fill="x", pady=2)
             e_sec.insert(0, spotify.reg_get("client_secret", ""))
+            ttk.Label(spf, text="Redirect URI: http://127.0.0.1:8080/callback",
+                      foreground="#777").pack(anchor="w", pady=(6, 0))
 
-            tk.Label(root, text="Troca de musica", font=("Arial", 10, "bold")).pack(
-                anchor="w", padx=12, pady=(14, 2))
-            var = tk.BooleanVar(value=get_bool_setting("debounce", True))
-            tk.Checkbutton(
-                root, text="Esperar a musica estabilizar (evita trocas rapidas)",
-                variable=var).pack(anchor="w", padx=12)
-            scale = tk.Scale(root, from_=1, to=15, orient="horizontal",
-                             label="Segundos de espera", length=440)
-            scale.set(get_int_setting("debounce_secs", 3))
-            scale.pack(anchor="w", padx=12)
+            # --- Troca de musica ---
+            music = ttk.LabelFrame(root, text=" Troca de musica ", padding=12)
+            music.pack(fill="x", padx=14, pady=8)
+            debounce = tk.BooleanVar(value=get_bool_setting("debounce", True))
+            ttk.Checkbutton(music, text="Esperar a musica estabilizar",
+                            variable=debounce).pack(anchor="w")
+            debounce_opts = ttk.Frame(music, padding=(22, 6, 0, 0))
+            ttk.Label(debounce_opts, text="Segundos de espera").pack(anchor="w")
+            secs = ttk.Scale(debounce_opts, from_=1, to=15, length=420)
+            secs.set(get_int_setting("debounce_secs", 3))
+            secs.pack(anchor="w")
 
-            tk.Label(root, text="Modo CD", font=("Arial", 10, "bold")).pack(
-                anchor="w", padx=12, pady=(10, 2))
-            cd_var = tk.BooleanVar(value=get_bool_setting("cd_mode", False))
-            tk.Checkbutton(root, text="Capa girando como um CD",
-                           variable=cd_var).pack(anchor="w", padx=12)
-            frames_scale = tk.Scale(root, from_=4, to=6, resolution=1,
-                                    orient="horizontal", label="Frames", length=440)
-            frames_scale.set(get_int_setting("cd_frames", 4))
-            frames_scale.pack(anchor="w", padx=12)
-            delay_scale = tk.Scale(root, from_=150, to=1000, resolution=50,
-                                   orient="horizontal", label="Ms por frame", length=440)
-            delay_scale.set(get_int_setting("cd_delay", 300))
-            delay_scale.pack(anchor="w", padx=12)
-            repeat_scale = tk.Scale(root, from_=1, to=4, resolution=1,
-                                    orient="horizontal", label="Repeticoes por frame",
-                                    length=440)
-            repeat_scale.set(get_int_setting("cd_repeat", 1))
-            repeat_scale.pack(anchor="w", padx=12)
+            def sync_debounce():
+                debounce_opts.pack(fill="x") if debounce.get() else debounce_opts.pack_forget()
+            debounce.trace_add("write", lambda *_: sync_debounce())
+            sync_debounce()
 
-            tk.Label(root, text="Windows", font=("Arial", 10, "bold")).pack(
-                anchor="w", padx=12, pady=(10, 2))
-            startup_var = tk.BooleanVar(value=is_startup())
-            tk.Checkbutton(root, text="Iniciar com o Windows",
-                           variable=startup_var).pack(anchor="w", padx=12)
+            # --- Modo CD ---
+            cd = ttk.LabelFrame(root, text=" Modo CD ", padding=12)
+            cd.pack(fill="x", padx=14, pady=8)
+            cd_on = tk.BooleanVar(value=get_bool_setting("cd_mode", False))
+            ttk.Checkbutton(cd, text="Capa girando como um disco",
+                            variable=cd_on).pack(anchor="w")
+            cd_opts = ttk.Frame(cd, padding=(22, 6, 0, 0))
+
+            ttk.Label(cd_opts, text="Posicoes (multiplos de 4)").pack(anchor="w")
+            frames = ttk.Spinbox(cd_opts, from_=4, to=12, increment=4, width=10)
+            frames.set(get_int_setting("cd_frames", 8))
+            frames.pack(anchor="w", pady=(2, 8))
+
+            ttk.Label(cd_opts, text="Sentido de rotacao").pack(anchor="w")
+            direction = ttk.Combobox(
+                cd_opts, values=["Horario", "Anti-horario"], state="readonly", width=16)
+            direction.set("Anti-horario" if spotify.reg_get(
+                "cd_direction", "horario") == "anti" else "Horario")
+            direction.pack(anchor="w", pady=(2, 8))
+
+            ttk.Label(cd_opts, text="Frames extras por posicao").pack(anchor="w")
+            repeat = ttk.Spinbox(cd_opts, from_=1, to=20, increment=1, width=10)
+            repeat.set(get_int_setting("cd_repeat", 1))
+            repeat.pack(anchor="w", pady=2)
+
+            ttk.Label(cd_opts, text="Posicoes x frames extras = ate 12 frames distintos",
+                      foreground="#777").pack(anchor="w", pady=(8, 0))
+
+            def sync_cd():
+                cd_opts.pack(fill="x") if cd_on.get() else cd_opts.pack_forget()
+            cd_on.trace_add("write", lambda *_: sync_cd())
+            sync_cd()
+
+            # --- Windows ---
+            win = ttk.LabelFrame(root, text=" Windows ", padding=12)
+            win.pack(fill="x", padx=14, pady=8)
+            startup = tk.BooleanVar(value=is_startup())
+            ttk.Checkbutton(win, text="Iniciar com o Windows",
+                            variable=startup).pack(anchor="w")
 
             def save():
                 old = spotify.reg_get("client_id")
                 spotify.save_config(e_id.get(), e_sec.get())
-                spotify.reg_set("debounce", "1" if var.get() else "0")
-                spotify.reg_set("debounce_secs", str(scale.get()))
-                spotify.reg_set("cd_mode", "1" if cd_var.get() else "0")
-                spotify.reg_set("cd_frames", str(frames_scale.get()))
-                spotify.reg_set("cd_delay", str(delay_scale.get()))
-                spotify.reg_set("cd_repeat", str(repeat_scale.get()))
-                set_startup(startup_var.get())
+                spotify.reg_set("debounce", "1" if debounce.get() else "0")
+                spotify.reg_set("debounce_secs", str(round(secs.get())))
+                spotify.reg_set("cd_mode", "1" if cd_on.get() else "0")
+                n = max(4, (int(float(frames.get())) // 4) * 4)
+                spotify.reg_set("cd_frames", str(n))
+                spotify.reg_set("cd_direction",
+                                "anti" if direction.get() == "Anti-horario" else "horario")
+                spotify.reg_set("cd_repeat", str(int(float(repeat.get()))))
+                set_startup(startup.get())
                 if old != e_id.get().strip():
                     spotify.reg_delete("token_json")
                     spotify.reg_delete("last_track")
@@ -270,11 +339,11 @@ def show_settings(icon, item):
                 messagebox.showinfo("OK", msg, parent=root)
                 root.destroy()
 
-            btns = tk.Frame(root)
-            btns.pack(fill="x", pady=14)
-            tk.Button(btns, text="Salvar", command=save).pack(side="left", padx=12)
-            tk.Button(btns, text="Mostrar console",
-                      command=lambda: show_console(None, None)).pack(side="left")
+            btns = ttk.Frame(root, padding=(14, 6))
+            btns.pack(fill="x")
+            ttk.Button(btns, text="Salvar", command=save).pack(side="left", padx=(0, 8))
+            ttk.Button(btns, text="Ver logs",
+                       command=lambda: show_console(None, None)).pack(side="left")
             root.mainloop()
         except Exception as e:
             log("falhou ao abrir configuracoes:", repr(e))
@@ -296,7 +365,7 @@ def show_console(icon, item):
             import tkinter as tk
 
             root = tk.Tk()
-            root.title("Womier Spotify LCD - log")
+            root.title(f"{APP_NAME} - log")
             root.geometry("760x420")
             txt = tk.Text(root, wrap="none")
             txt.pack(fill="both", expand=True)
@@ -385,8 +454,8 @@ def run_tray():
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Fechar", quit_app),
     )
-    tray_icon = pystray.Icon("WomierSpotifyLCD", icon_image(),
-                             "Womier Spotify Album Cover", menu)
+    tray_icon = pystray.Icon(APP_NAME, icon_image(),
+                             f"{APP_NAME} - capa do Spotify", menu)
     tray_icon.run()
 
 

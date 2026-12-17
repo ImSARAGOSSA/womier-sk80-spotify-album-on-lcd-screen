@@ -1,4 +1,4 @@
-"""Spotify -> capa + album + musica + tempo na tela do Womier SK80.
+"""Spomierfy: Spotify -> capa + album + musica + tempo na tela do Womier SK80.
 
 Uso:
   python main.py            # roda em loop, atualiza quando trocar de musica
@@ -24,25 +24,22 @@ def save_id(track_id):
     spotify.reg_set("last_track", track_id)
 
 
-def update(info, on_cover=None, cd_mode=None, cd_frames=None, cd_delay=None,
-           cd_repeat=None):
+def update(info, on_cover=None, cd_mode=None, cd_frames=None, cd_repeat=None,
+           cd_reverse=None):
     if cd_mode is None:
         cd_mode = spotify.reg_get("cd_mode") == "1"
     if cd_frames is None:
         try:
-            cd_frames = int(spotify.reg_get("cd_frames", "4"))
+            cd_frames = int(spotify.reg_get("cd_frames", "8"))
         except (TypeError, ValueError):
-            cd_frames = 4
-    if cd_delay is None:
-        try:
-            cd_delay = int(spotify.reg_get("cd_delay", "300"))
-        except (TypeError, ValueError):
-            cd_delay = 300
+            cd_frames = 8
     if cd_repeat is None:
         try:
             cd_repeat = int(spotify.reg_get("cd_repeat", "1"))
         except (TypeError, ValueError):
             cd_repeat = 1
+    if cd_reverse is None:
+        cd_reverse = spotify.reg_get("cd_direction", "horario") == "anti"
     url, track_id, title, artist, album, progress, duration = info
     print(f"nova musica: {title} - {artist}\n  album: {album}", flush=True)
     cover = spotify.download_cover(url)
@@ -53,14 +50,20 @@ def update(info, on_cover=None, cd_mode=None, cd_frames=None, cd_delay=None,
             print(f"erro ao atualizar icone: {e}", flush=True)
 
     if cd_mode:
-        base = make_cd_frames(cover, album, title, progress, duration,
-                              n=cd_frames)
-        repeat = max(1, min(4, cd_repeat))
-        frames = [f for f in base for _ in range(repeat)]
-        # delay no header em unidades de 2ms, limitado a 255 (~510ms)
-        delays = [max(1, min(255, cd_delay // 2))] * len(frames)
-        print(f"  modo CD: {len(base)} posicoes x{repeat} = {len(frames)} "
-              f"frames, delay={delays[0]} (~{delays[0] * 2}ms)", flush=True)
+        # O firmware nao aceita frames repetidos identicos: em vez de repetir
+        # o mesmo frame, geramos frames intermediarios (angulos menores).
+        posicoes = max(4, (int(cd_frames) // 4) * 4)
+        repeticoes = max(1, min(20, int(cd_repeat)))
+        total = posicoes * repeticoes
+        # limite seguro testado: 12 frames distintos
+        n = min(12, max(4, total))
+        frames = make_cd_frames(cover, album, title, progress, duration,
+                                n=n, reverse=cd_reverse)
+        # delays altos fazem o firmware travar; 100 (= 200ms) e o testado
+        delays = [100] * len(frames)
+        sentido = "anti-horario" if cd_reverse else "horario"
+        print(f"  modo CD: {n} frames ({sentido}) - "
+              f"{posicoes} posicoes x{repeticoes}", flush=True)
     else:
         frames = [make_frame(cover, album, title, progress, duration)]
         delays = [1000]

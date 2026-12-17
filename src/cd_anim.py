@@ -4,8 +4,11 @@ import io
 from PIL import Image, ImageDraw
 
 
-def make_disc_frames(cover_bytes, size=88, n=4):
-    """Retorna n imagens RGBA da capa girada (0, 90, 180, 270...)."""
+def make_disc_frames(cover_bytes, size=94, n=4, reverse=False):
+    """Retorna n imagens RGBA da capa girada em passos de 360/n graus.
+
+    `reverse=True` gira no sentido anti-horario.
+    """
     capa = Image.open(io.BytesIO(cover_bytes)).convert("RGB")
     w, h = capa.size
     side = min(w, h)
@@ -25,14 +28,12 @@ def make_disc_frames(cover_bytes, size=88, n=4):
 
     frames = []
     for i in range(n):
-        angle = (i * 360) / n
+        angle = ((i if not reverse else -i) * 360) / n
         frames.append(base.rotate(angle, resample=Image.BICUBIC,
                                   expand=False, fillcolor=(0, 0, 0, 0)))
     return frames
 
 
 def draw_hole(draw, cx, cy, hole, color=(10, 10, 16)):
-    """Borda do furinho central (ele fica parado no meio do CD)."""
-    draw.ellipse((cx - hole - 1, cy - hole - 1, cx + hole + 1, cy + hole + 1),
-                 outline=(200, 200, 215))
+    """Furo central do CD, sem borda (ele fica parado no meio)."""
     draw.ellipse((cx - hole, cy - hole, cx + hole, cy + hole), fill=color)

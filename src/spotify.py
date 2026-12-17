@@ -12,7 +12,34 @@ API = "https://api.spotify.com/v1"
 AUTH = "https://accounts.spotify.com"
 SCOPES = "user-read-currently-playing user-read-playback-state"
 REDIRECT = "http://127.0.0.1:8080/callback"
-REG_KEY = r"Software\WomierSpotifyLCD"
+REG_KEY = r"Software\Spomierfy"
+OLD_REG_KEY = r"Software\WomierSpotifyLCD"
+
+
+def _migrate():
+    """Traz as configuracoes do nome antigo para o novo (sem perder nada)."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_KEY) as k:
+            winreg.QueryValueEx(k, "client_id")
+        return
+    except FileNotFoundError:
+        pass
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, OLD_REG_KEY) as old:
+            i = 0
+            while True:
+                try:
+                    name, value, _ = winreg.EnumValue(old, i)
+                    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_KEY) as new:
+                        winreg.SetValueEx(new, name, 0, winreg.REG_SZ, str(value))
+                    i += 1
+                except OSError:
+                    break
+    except FileNotFoundError:
+        pass
+
+
+_migrate()
 
 
 def reg_get(name, default=None):
