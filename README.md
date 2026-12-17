@@ -83,7 +83,11 @@ O log fica em `app.log` ao lado do executável e é limitado a ~1 MB.
 
 > **Limite do firmware:** animações muito grandes podem travar o teclado.
 > Se isso acontecer, desconecte e reconecte o cabo e reduza o número de
-> posições/repetições.
+> posições ou frames extras (o total é limitado a 12 frames distintos).
+
+A janela de configurações pode ser redimensionada verticalmente — se os
+botões **Salvar** e **Ver logs** não aparecerem, arraste a borda inferior
+da janela para baixo.
 
 ## Rodar do código-fonte
 
