@@ -70,10 +70,11 @@ def make_frame(cover_bytes, album, title, progress_ms=0, duration_ms=0,
     return im
 
 
-def make_cd_frames(cover_bytes, album, title, progress_ms=0, duration_ms=0, n=4):
+def make_cd_frames(cover_bytes, album, title, progress_ms=0, duration_ms=0,
+                   n=4, reverse=False):
     """Mesmo layout, com a capa girando dentro do CD em n frames."""
     from cd_anim import make_disc_frames
 
-    discs = make_disc_frames(cover_bytes, COVER, n)
+    discs = make_disc_frames(cover_bytes, COVER, n, reverse=reverse)
     return [make_frame(cover_bytes, album, title, progress_ms, duration_ms,
                        disc=d) for d in discs]
