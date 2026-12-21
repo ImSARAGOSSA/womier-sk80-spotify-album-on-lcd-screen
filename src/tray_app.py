@@ -19,7 +19,7 @@ import spotify
 APP_NAME = "Spomierfy"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = APP_NAME
-POLL = 1
+POLL = 5
 APP_DIR = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
            else Path(__file__).resolve().parent.parent)
 LOG = APP_DIR / "app.log"
@@ -411,6 +411,8 @@ def quit_app(icon, item):
 def worker():
     log("worker iniciado")
     pending = None  # (info, timestamp) enquanto espera estabilizar
+    cooldown = 0    # segundos de espera extra apos um 429
+    last_error = None
     try:
         if not spotify.has_config():
             log("sem credenciais: abra o menu Configuracoes")
@@ -419,8 +421,11 @@ def worker():
             log("sem token, autorizando...")
             spotify.authorize()
         while not stop_event.is_set():
+            wait = max(POLL, cooldown)
+            cooldown = 0
             try:
                 info = spotify.currently_playing()
+                last_error = None
                 if info:
                     tid = info[1]
                     if tid != main.current_id():
@@ -442,9 +447,17 @@ def worker():
                 else:
                     pending = None
                     log("nada tocando")
+            except spotify.RateLimited as e:
+                cooldown = min(300, max(e.retry_after, 30))
+                if last_error != "rate":
+                    log("Spotify limitou requisicoes; aguardando", cooldown, "s")
+                last_error = "rate"
             except Exception as e:
-                log("erro no worker:", repr(e))
-            stop_event.wait(POLL)
+                if last_error != repr(e):
+                    log("erro no worker:", repr(e))
+                last_error = repr(e)
+                cooldown = 15
+            stop_event.wait(wait)
     except Exception as e:
         log("erro fatal no worker:", repr(e))
 

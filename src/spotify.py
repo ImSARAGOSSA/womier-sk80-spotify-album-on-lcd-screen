@@ -164,12 +164,27 @@ def get_access_token():
     return data["access_token"]
 
 
+class RateLimited(Exception):
+    """Spotify devolveu 429; `retry_after` em segundos."""
+
+    def __init__(self, retry_after):
+        self.retry_after = retry_after
+        super().__init__(f"rate limit: {retry_after}s")
+
+
 def currently_playing():
     """Retorna (cover_url, track_id, titulo, artista, album, progress_ms, duration_ms)."""
     token = get_access_token()
     r = requests.get(API + "/me/player/currently-playing", headers={
         "Authorization": f"Bearer {token}"
     }, timeout=20)
+    if r.status_code == 429:
+        try:
+            retry = int(r.headers.get("Retry-After", "30"))
+        except (TypeError, ValueError):
+            retry = 30
+        # limita a 5 min por tentativa (mesmo que o Spotify peça mais)
+        raise RateLimited(min(300, max(5, retry)))
     if r.status_code in (204, 404) or not r.content:
         return None
     r.raise_for_status()

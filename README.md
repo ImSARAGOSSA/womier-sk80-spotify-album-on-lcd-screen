@@ -79,7 +79,9 @@ builds entrem no commit.
   - Botões **Salvar** e **Ver logs**
 - **Fechar**
 
-O log fica em `app.log` ao lado do executável e é limitado a ~1 MB.
+O log fica em `app.log` ao lado do executável e é limitado a ~1 MB. O app
+consulta o Spotify a cada 5 segundos e, se receber `429 Too Many Requests`,
+respeita o `Retry-After` e entra em backoff — sem flood de erros no log.
 
 > **Limite do firmware:** animações muito grandes podem travar o teclado.
 > Se isso acontecer, desconecte e reconecte o cabo e reduza o número de
